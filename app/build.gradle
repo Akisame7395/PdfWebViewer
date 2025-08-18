@@ -7,7 +7,7 @@ android {
     compileSdk 33
 
     defaultConfig {
-        minSdk 21
+        minSdk 23
         targetSdk 33
     }
     sourceSets {
@@ -16,6 +16,8 @@ android {
         }
     }
 }
+
+archivesBaseName = "pdfwebviewer"
 
 dependencies {
     // 留空或不添加任何 implementation，就不会拉高版本依赖

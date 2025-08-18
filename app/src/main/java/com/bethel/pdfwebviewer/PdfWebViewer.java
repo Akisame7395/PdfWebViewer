@@ -131,7 +131,13 @@ public class PdfWebViewer {
                         activity.runOnUiThread(() -> Destroy(activity));
                     }
                 }, "AndroidPDF");
-
+                try {
+                    Class<?> unityPlayer = Class.forName("com.unity3d.player.UnityPlayer");
+                    java.lang.reflect.Method sendMessage = unityPlayer.getMethod("UnitySendMessage", String.class, String.class, String.class);
+                    sendMessage.invoke(null, "iOSReciever", "OpenPdfViewer", "");
+                } catch (Exception e) {
+                    Log.e("PdfWebViewer", "UnitySendMessage error: " + e.getMessage());
+                }
                 webView.setWebViewClient(new WebViewClient() {
                     private boolean jsInjected = false;
 
@@ -139,7 +145,6 @@ public class PdfWebViewer {
                     public void onPageFinished(WebView view, String url) {
                         super.onPageFinished(view, url);
                         Log.d("PdfWebViewer", "页面加载完成: " + url);
-
                         if (jsInjected) return;
                         jsInjected = true;
 
@@ -215,6 +220,12 @@ public class PdfWebViewer {
                 Log.e("PdfWebViewer", "Popup load failed: " + e.getMessage());
             }
         });
+
+        popupWindow.setOnDismissListener(() -> {
+            if (isActive) {
+                Destroy(activity);
+            }
+        });
     }
 
     private static void downloadFile(String fileUrl, File destFile) throws Exception {
@@ -249,6 +260,22 @@ public class PdfWebViewer {
 
     public static void Destroy(Activity activity) {
         isActive = false;
+        // 恢复沉浸式全屏
+        if (activity != null) {
+            View decorView = activity.getWindow().getDecorView();
+            int uiOptions = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN;
+            decorView.setSystemUiVisibility(uiOptions);
+        }
+        // 通知 Unity 端 PDF 已关闭（用反射，避免编译期依赖）
+        try {
+            Class<?> unityPlayer = Class.forName("com.unity3d.player.UnityPlayer");
+            java.lang.reflect.Method sendMessage = unityPlayer.getMethod("UnitySendMessage", String.class, String.class, String.class);
+            sendMessage.invoke(null, "iOSReciever", "EndPdfViewer", "");
+        } catch (Exception e) {
+            Log.e("PdfWebViewer", "UnitySendMessage error: " + e.getMessage());
+        }
         if (popupWindow != null && popupWindow.isShowing()) {
             popupWindow.dismiss();
             popupWindow = null;
