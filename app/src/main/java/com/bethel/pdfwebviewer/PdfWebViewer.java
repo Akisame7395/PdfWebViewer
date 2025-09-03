@@ -31,42 +31,18 @@ public class PdfWebViewer {
     private static PopupWindow popupWindow;
     private static boolean isActive = false;
 
-    private static File lastCachedFile = null;
+    // 不再需要缓存文件引用
+    // private static File lastCachedFile = null;
 
 
-    public static void Create(final Activity activity, final String pdfUrl) {
+    public static void Create(final Activity activity, final String streamingAssetPath) {
         isActive = true;
 
         activity.runOnUiThread(() -> {
             try {
-                String fileName = "cached_pdf_" + pdfUrl.hashCode() + ".pdf";
-                File cacheFile = new File(activity.getFilesDir(), fileName);
-
-                if (!cacheFile.getParentFile().exists()) {
-                    cacheFile.getParentFile().mkdirs();
-                }
-
-                if (cacheFile.exists()) {
-                    loadPdf(activity, cacheFile.getAbsolutePath());
-                    setBackHandler(activity);
-                    return;
-                }
-
-                new Thread(() -> {
-                    try {
-                        Log.d("PdfWebViewer", "开始下载 PDF: " + pdfUrl);
-                        downloadFile(pdfUrl, cacheFile);
-                        Log.d("PdfWebViewer", "下载完成，准备加载");
-                        lastCachedFile = cacheFile;
-                        activity.runOnUiThread(() -> {
-                            loadPdf(activity, cacheFile.getAbsolutePath());
-                            setBackHandler(activity);
-                        });
-                    } catch (Exception e) {
-                        Log.e("PdfWebViewer", "Download failed: " + Log.getStackTraceString(e));
-                    }
-                }).start();
-
+                // 直接使用传入的streamingasset路径
+                loadPdf(activity, streamingAssetPath);
+                setBackHandler(activity);
             } catch (Exception e) {
                 Log.e("PdfWebViewer", "Create Error: " + Log.getStackTraceString(e));
             }
@@ -131,13 +107,7 @@ public class PdfWebViewer {
                         activity.runOnUiThread(() -> Destroy(activity));
                     }
                 }, "AndroidPDF");
-                try {
-                    Class<?> unityPlayer = Class.forName("com.unity3d.player.UnityPlayer");
-                    java.lang.reflect.Method sendMessage = unityPlayer.getMethod("UnitySendMessage", String.class, String.class, String.class);
-                    sendMessage.invoke(null, "iOSReciever", "OpenPdfViewer", "");
-                } catch (Exception e) {
-                    Log.e("PdfWebViewer", "UnitySendMessage error: " + e.getMessage());
-                }
+
                 webView.setWebViewClient(new WebViewClient() {
                     private boolean jsInjected = false;
 
@@ -145,6 +115,7 @@ public class PdfWebViewer {
                     public void onPageFinished(WebView view, String url) {
                         super.onPageFinished(view, url);
                         Log.d("PdfWebViewer", "页面加载完成: " + url);
+
                         if (jsInjected) return;
                         jsInjected = true;
 
@@ -192,7 +163,12 @@ public class PdfWebViewer {
                 });
 
                 Log.d("PdfWebViewer", "准备加载 PDF: " + localPath);
-                String viewerUrl = "file:///android_asset/pdfjs/web/viewer.html?file=file://" + localPath;
+                // 确保路径格式正确，避免重复的file://前缀
+                String fileUrl = localPath;
+                if (!fileUrl.startsWith("file://")) {
+                    fileUrl = "file://" + fileUrl;
+                }
+                String viewerUrl = "file:///android_asset/pdfjs/web/viewer.html?file=" + fileUrl;
                 webView.loadUrl(viewerUrl);
 
                 layout.addView(webView);
@@ -220,15 +196,10 @@ public class PdfWebViewer {
                 Log.e("PdfWebViewer", "Popup load failed: " + e.getMessage());
             }
         });
-
-        popupWindow.setOnDismissListener(() -> {
-            if (isActive) {
-                Destroy(activity);
-            }
-        });
     }
 
-    private static void downloadFile(String fileUrl, File destFile) throws Exception {
+    // 下载功能已移除，不再需要
+    /*private static void downloadFile(String fileUrl, File destFile) throws Exception {
         Log.d("PdfWebViewer", "开始下载: " + fileUrl);
         HttpURLConnection connection = (HttpURLConnection) new URL(fileUrl).openConnection();
         connection.setConnectTimeout(15000);
@@ -256,19 +227,14 @@ public class PdfWebViewer {
         } finally {
             connection.disconnect();
         }
-    }
+    }*/
 
     public static void Destroy(Activity activity) {
         isActive = false;
-        // 恢复沉浸式全屏
-        if (activity != null) {
-            View decorView = activity.getWindow().getDecorView();
-            int uiOptions = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_FULLSCREEN;
-            decorView.setSystemUiVisibility(uiOptions);
+        if (popupWindow != null && popupWindow.isShowing()) {
+            popupWindow.dismiss();
+            popupWindow = null;
         }
-        // 通知 Unity 端 PDF 已关闭（用反射，避免编译期依赖）
         try {
             Class<?> unityPlayer = Class.forName("com.unity3d.player.UnityPlayer");
             java.lang.reflect.Method sendMessage = unityPlayer.getMethod("UnitySendMessage", String.class, String.class, String.class);
@@ -276,16 +242,13 @@ public class PdfWebViewer {
         } catch (Exception e) {
             Log.e("PdfWebViewer", "UnitySendMessage error: " + e.getMessage());
         }
-        if (popupWindow != null && popupWindow.isShowing()) {
-            popupWindow.dismiss();
-            popupWindow = null;
-        }
-        // 删除缓存 PDF
-        if (lastCachedFile != null && lastCachedFile.exists()) {
+
+        // 不再需要删除缓存，因为不再下载文件
+        /*if (lastCachedFile != null && lastCachedFile.exists()) {
             boolean deleted = lastCachedFile.delete();
             Log.d("PdfWebViewer", "临时 PDF 删除: " + deleted);
             lastCachedFile = null;
-        }
+        }*/
     }
 
     public static boolean IsWebViewAvailable(Activity activity) {
